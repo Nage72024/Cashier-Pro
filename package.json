@@ -1,0 +1,38 @@
+{
+  "name": "cashier-pro",
+  "version": "1.0.0",
+  "description": "Cashier Pro - Professional POS System",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:frontend": "cd frontend && npm run dev",
+    "dev:backend": "cd backend && npm run dev",
+    "build": "npm run build:frontend && npm run build:backend",
+    "build:frontend": "cd frontend && npm run build",
+    "build:backend": "cd backend && npm run build",
+    "build:prod": "npm run build:frontend && npm run build:backend",
+    "dist": "npm run build:prod && cd backend && npm run dist",
+    "dist:win": "npm run build:prod && cd backend && npm run dist:win",
+    "dist:mac": "npm run build:prod && cd backend && npm run dist:mac",
+    "dist:linux": "npm run build:prod && cd backend && npm run dist:linux",
+    "pack": "npm run build:prod && cd backend && npm run pack",
+    "install:all": "npm install && cd frontend && npm install && cd ../backend && npm install",
+    "lint": "npm run lint:frontend && npm run lint:backend",
+    "lint:frontend": "cd frontend && npm run lint",
+    "lint:backend": "cd backend && npm run lint",
+    "test": "npm run test:backend",
+    "test:backend": "cd backend && npm run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "cross-env": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
+  "dependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "crypto-js": "^4.2.0"
+  }
+}

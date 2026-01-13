@@ -1,0 +1,898 @@
+// ==============================================
+// Cashier Pro - Database Schema
+// ==============================================
+// Enhanced version with optimizations:
+// - Removed unused sync_status fields
+// - Added proper indices for performance
+// - Consistent soft delete pattern
+// - Better constraints and defaults
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearch"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==============================================
+// STORE SETTINGS
+// ==============================================
+
+model StoreSettings {
+  id                    String   @id @default(cuid())
+  store_name            String
+  logo                  String?
+  store_mode            String   @default("Retail") // Retail, Wholesale, Mixed
+  currency              String   @default("EGP")
+  vat_rate              Decimal  @default(0.15)
+  config_json           String?  // Additional JSON configuration
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  deleted_at            DateTime?
+  
+  @@map("store_settings")
+}
+
+model PrintSettings {
+  id               String   @id @default(cuid())
+  paper_size       String   @default("80mm") // 80mm, 58mm, A4, A5
+  auto_print       Boolean  @default(false)
+  auto_open_drawer Boolean  @default(false)
+  header_message   String?
+  footer_message   String?
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+  
+  @@map("print_settings")
+}
+
+// ==============================================
+// LICENSING
+// ==============================================
+
+model LicenseRecord {
+  machine_id      String   @id
+  activation_key  String
+  plan_type       String   // TRIAL, YEARLY, LIFETIME
+  expiry_date     DateTime?
+  last_check_date DateTime?
+  is_valid        Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  
+  @@map("license_records")
+}
+
+// ==============================================
+// PRODUCTS & CATALOG
+// ==============================================
+
+model Category {
+  id             String    @id @default(cuid())
+  name           String
+  description    String?
+  products       Product[]
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+  deleted_at     DateTime?
+  
+  @@index([name])
+  @@map("categories")
+}
+
+model Product {
+  id               String           @id @default(cuid())
+  name             String
+  description      String?
+  sku              String?          @unique
+  barcode          String?          @unique
+  status           String           @default("ACTIVE") // ACTIVE, INACTIVE, DISCONTINUED
+  cost_price       Decimal          @default(0)
+  sell_price       Decimal          @default(0)
+  discount_price   Decimal          @default(0)
+  unit_of_measure  String?          // e.g., "piece", "kg", "liter"
+  minimum_quantity Int              @default(0)
+  type             String           @default("STANDARD") // STANDARD, SERIALIZED, SERVICE
+  category_id      String?
+  category         Category?        @relation(fields: [category_id], references: [id])
+  variants         ProductVariant[]
+  serials          ProductSerial[]
+  modifiers        ProductModifier[]
+  images           ProductImage[]
+  stockLevels      StockLevel[]
+  stockMovements   StockMovement[]
+  invoiceItems     InvoiceItem[]
+  refundItems      RefundItem[]
+  created_at       DateTime         @default(now())
+  updated_at       DateTime         @updatedAt
+  deleted_at       DateTime?
+  
+  @@index([name], map: "idx_product_name")
+  @@index([barcode], map: "idx_product_barcode")
+  @@index([sku], map: "idx_product_sku")
+  @@index([category_id], map: "idx_product_category")
+  @@index([status], map: "idx_product_status")
+  @@map("products")
+}
+
+model ProductVariant {
+  id             String   @id @default(cuid())
+  product_id     String
+  product        Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  size           String?
+  color          String?
+  sku            String?
+  barcode        String?
+  price_adjustment Decimal @default(0)
+  stockLevels    StockLevel[]
+  stockMovements StockMovement[]
+  refundItems    RefundItem[]
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  deleted_at     DateTime?
+  
+  @@index([product_id])
+  @@map("product_variants")
+}
+
+model ProductSerial {
+  id              String   @id @default(cuid())
+  product_id      String
+  product         Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  serial_number   String   @unique
+  status          String   @default("AVAILABLE") // AVAILABLE, SOLD, RETURNED
+  sold_invoice    Invoice? @relation("InvoiceSerial", fields: [sold_invoice_id], references: [id])
+  sold_invoice_id String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  deleted_at      DateTime?
+  
+  @@index([product_id])
+  @@index([status])
+  @@map("product_serials")
+}
+
+model ProductModifier {
+  id               String   @id @default(cuid())
+  product_id       String
+  product          Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  name             String
+  additional_price Decimal  @default(0)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+  deleted_at       DateTime?
+  
+  @@index([product_id])
+  @@map("product_modifiers")
+}
+
+model ProductImage {
+  id          String   @id @default(cuid())
+  product_id  String
+  product     Product  @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  url         String
+  alt_text    String?
+  sort_order  Int      @default(0)
+  created_at  DateTime @default(now())
+  uploaded_by String?
+  
+  @@index([product_id])
+  @@map("product_images")
+}
+
+// ==============================================
+// INVENTORY
+// ==============================================
+
+model StockLevel {
+  id                String          @id @default(cuid())
+  product_id        String
+  variant_id        String?
+  product           Product         @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  variant           ProductVariant? @relation(fields: [variant_id], references: [id], onDelete: Cascade)
+  quantity          Int             @default(0)
+  min_reorder_level Int             @default(0)
+  created_at        DateTime        @default(now())
+  updated_at        DateTime        @updatedAt
+  deleted_at        DateTime?
+  
+  @@unique([product_id, variant_id], name: "product_variant_unique")
+  @@index([quantity], map: "idx_stock_quantity")
+  @@map("stock_levels")
+}
+
+model StockMovement {
+  id         String          @id @default(cuid())
+  product_id String
+  variant_id String?
+  product    Product         @relation(fields: [product_id], references: [id])
+  variant    ProductVariant? @relation(fields: [variant_id], references: [id])
+  quantity   Int
+  type       String // IN, OUT, ADJUSTMENT, TRANSFER
+  ref_id     String? // Reference to invoice, purchase, etc.
+  notes      String?
+  created_at DateTime @default(now())
+  
+  @@index([product_id])
+  @@index([type])
+  @@index([created_at])
+  @@map("stock_movements")
+}
+
+model Warehouse {
+  id           String                  @id @default(cuid())
+  name         String
+  code         String                  @unique
+  address      String?
+  contact_info String?
+  is_active    Boolean                 @default(true)
+  stockLevels  WarehouseStockLevel[]
+  transfersOut WarehouseTransfer[]     @relation("TransferFrom")
+  transfersIn  WarehouseTransfer[]     @relation("TransferTo")
+  created_at   DateTime                @default(now())
+  updated_at   DateTime                @updatedAt
+  deleted_at   DateTime?
+  
+  @@map("warehouses")
+}
+
+model WarehouseStockLevel {
+  id           String    @id @default(cuid())
+  warehouse_id String
+  product_id   String
+  variant_id   String?
+  quantity     Int       @default(0)
+  min_level    Int       @default(0)
+  max_level    Int       @default(0)
+  warehouse    Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  
+  @@unique([warehouse_id, product_id, variant_id])
+  @@index([warehouse_id])
+  @@map("warehouse_stock_levels")
+}
+
+model WarehouseTransfer {
+  id                String    @id @default(cuid())
+  reference         String    @unique
+  status            String    @default("DRAFT") // DRAFT, APPROVED, COMPLETED, CANCELLED
+  from_warehouse_id String
+  to_warehouse_id   String
+  requested_by      String?
+  approved_by       String?
+  notes             String?
+  created_at        DateTime  @default(now())
+  completed_at      DateTime?
+  fromWarehouse     Warehouse @relation("TransferFrom", fields: [from_warehouse_id], references: [id])
+  toWarehouse       Warehouse @relation("TransferTo", fields: [to_warehouse_id], references: [id])
+  
+  @@index([status])
+  @@map("warehouse_transfers")
+}
+
+model StockCountSession {
+  id           String           @id @default(cuid())
+  reference    String           @unique
+  status       String           @default("DRAFT") // DRAFT, IN_PROGRESS, COMPLETED
+  location_id  String?
+  counted_by   String?
+  notes        String?
+  started_at   DateTime?
+  completed_at DateTime?
+  items        StockCountItem[]
+  created_at   DateTime         @default(now())
+  updated_at   DateTime         @updatedAt
+  
+  @@index([status])
+  @@map("stock_count_sessions")
+}
+
+model StockCountItem {
+  id           String            @id @default(cuid())
+  session_id   String
+  product_id   String
+  variant_id   String?
+  expected_qty Int
+  counted_qty  Int
+  difference   Int
+  session      StockCountSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  
+  @@index([session_id])
+  @@map("stock_count_items")
+}
+
+// ==============================================
+// SALES & INVOICES
+// ==============================================
+
+model Invoice {
+  id               String          @id @default(cuid())
+  invoice_number   String          @unique
+  type             String // SALE, RETURN
+  status           String          @default("PAID") // PAID, UNPAID, PARTIAL
+  store_mode       String          @default("Retail")
+  subtotal         Decimal         @default(0)
+  tax              Decimal         @default(0)
+  general_discount Decimal         @default(0)
+  total            Decimal         @default(0)
+  points_earned    Decimal         @default(0)
+  points_redeemed  Decimal         @default(0)
+  customer_id      String?
+  shift_id         String?
+  customer         Customer?       @relation(fields: [customer_id], references: [id])
+  shift            ShiftSession?   @relation(fields: [shift_id], references: [id])
+  items            InvoiceItem[]
+  payments         Payment[]
+  serials          ProductSerial[] @relation("InvoiceSerial")
+  created_at       DateTime        @default(now())
+  updated_at       DateTime        @updatedAt
+  deleted_at       DateTime?
+  
+  @@index([invoice_number])
+  @@index([customer_id])
+  @@index([shift_id])
+  @@index([created_at])
+  @@index([status])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id             String   @id @default(cuid())
+  invoice_id     String
+  invoice        Invoice  @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  product_id     String
+  product        Product  @relation(fields: [product_id], references: [id])
+  variant_id     String?
+  serial_id      String?
+  quantity       Int
+  price          Decimal
+  cost           Decimal  @default(0)
+  discount       Decimal  @default(0)
+  modifiers_json String? // JSON for modifiers
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+  deleted_at     DateTime?
+  
+  @@index([invoice_id])
+  @@index([product_id])
+  @@map("invoice_items")
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  invoice_id String
+  shift_id   String?
+  invoice    Invoice       @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  shift      ShiftSession? @relation(fields: [shift_id], references: [id])
+  method     String // CASH, CARD, TRANSFER, CREDIT
+  amount     Decimal
+  reference  String?
+  metadata   String? // JSON for additional data
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  deleted_at DateTime?
+  
+  @@index([invoice_id])
+  @@index([method])
+  @@map("payments")
+}
+
+model HeldOrder {
+  id           String             @id @default(cuid())
+  reference    String             @unique
+  status       String             @default("ACTIVE") // ACTIVE, RESUMED, CANCELLED
+  payload_json String
+  total        Decimal            @default(0)
+  customer_id  String?
+  shift_id     String?
+  created_by   String
+  updated_by   String?
+  items        HeldOrderItem[]
+  payments     HeldOrderPayment[]
+  customer     Customer?          @relation(fields: [customer_id], references: [id])
+  shift        ShiftSession?      @relation(fields: [shift_id], references: [id])
+  created_at   DateTime           @default(now())
+  updated_at   DateTime           @updatedAt
+  
+  @@index([status])
+  @@map("held_orders")
+}
+
+model HeldOrderItem {
+  id            String    @id @default(cuid())
+  held_order_id String
+  product_id    String
+  variant_id    String?
+  quantity      Int
+  price         Decimal
+  metadata      String?
+  heldOrder     HeldOrder @relation(fields: [held_order_id], references: [id], onDelete: Cascade)
+  
+  @@index([held_order_id])
+  @@map("held_order_items")
+}
+
+model HeldOrderPayment {
+  id            String    @id @default(cuid())
+  held_order_id String
+  method        String
+  amount        Decimal
+  metadata      String?
+  heldOrder     HeldOrder @relation(fields: [held_order_id], references: [id], onDelete: Cascade)
+  
+  @@index([held_order_id])
+  @@map("held_order_payments")
+}
+
+model RefundInvoice {
+  id           String          @id @default(cuid())
+  invoice_id   String
+  status       String          @default("PENDING") // PENDING, APPROVED, REJECTED
+  reason       String?
+  total_refund Decimal         @default(0)
+  approved_by  String?
+  created_by   String
+  shift_id     String?
+  items        RefundItem[]
+  payments     RefundPayment[]
+  shift        ShiftSession?   @relation(fields: [shift_id], references: [id])
+  created_at   DateTime        @default(now())
+  updated_at   DateTime        @updatedAt
+  
+  @@index([invoice_id])
+  @@index([status])
+  @@map("refund_invoices")
+}
+
+model RefundItem {
+  id              String          @id @default(cuid())
+  refund_id       String
+  invoice_item_id String
+  product_id      String
+  variant_id      String?
+  quantity        Int
+  amount          Decimal
+  refund          RefundInvoice   @relation(fields: [refund_id], references: [id], onDelete: Cascade)
+  product         Product         @relation(fields: [product_id], references: [id])
+  variant         ProductVariant? @relation(fields: [variant_id], references: [id])
+  
+  @@index([refund_id])
+  @@map("refund_items")
+}
+
+model RefundPayment {
+  id        String        @id @default(cuid())
+  refund_id String
+  method    String
+  amount    Decimal
+  metadata  String?
+  refund    RefundInvoice @relation(fields: [refund_id], references: [id], onDelete: Cascade)
+  
+  @@index([refund_id])
+  @@map("refund_payments")
+}
+
+// ==============================================
+// CUSTOMERS
+// ==============================================
+
+model Customer {
+  id              String                  @id @default(cuid())
+  name            String
+  phone           String?
+  email           String?
+  address         String?
+  opening_balance Decimal                 @default(0)
+  credit_limit    Decimal                 @default(0)
+  loyalty_points  Decimal                 @default(0)
+  ledgerEntries   CustomerLedgerEntry[]
+  invoices        Invoice[]
+  payments        CustomerPayment[]
+  heldOrders      HeldOrder[]
+  created_at      DateTime                @default(now())
+  updated_at      DateTime                @updatedAt
+  deleted_at      DateTime?
+  
+  @@index([name])
+  @@index([phone])
+  @@map("customers")
+}
+
+model CustomerLedgerEntry {
+  id             String   @id @default(cuid())
+  customer_id    String
+  reference_id   String?
+  reference_type String?
+  description    String?
+  debit          Decimal  @default(0)
+  credit         Decimal  @default(0)
+  balance        Decimal  @default(0)
+  created_at     DateTime @default(now())
+  customer       Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  
+  @@index([customer_id])
+  @@index([created_at])
+  @@map("customer_ledger_entries")
+}
+
+model CustomerPayment {
+  id          String   @id @default(cuid())
+  customer_id String
+  amount      Decimal  @default(0)
+  method      String
+  reference   String?
+  created_at  DateTime @default(now())
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  
+  @@index([customer_id])
+  @@map("customer_payments")
+}
+
+// ==============================================
+// SUPPLIERS & PURCHASES
+// ==============================================
+
+model Supplier {
+  id            String                  @id @default(cuid())
+  name          String
+  contact_info  String?
+  email         String?
+  phone         String?
+  tax_number    String?
+  address       String?
+  purchases     PurchaseInvoice[]
+  ledgerEntries SupplierLedgerEntry[]
+  payments      SupplierPayment[]
+  created_at    DateTime                @default(now())
+  updated_at    DateTime                @updatedAt
+  deleted_at    DateTime?
+  
+  @@index([name])
+  @@map("suppliers")
+}
+
+model SupplierLedgerEntry {
+  id             String   @id @default(cuid())
+  supplier_id    String
+  reference_id   String?
+  reference_type String?
+  description    String?
+  debit          Decimal  @default(0)
+  credit         Decimal  @default(0)
+  balance        Decimal  @default(0)
+  created_at     DateTime @default(now())
+  supplier       Supplier @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  
+  @@index([supplier_id])
+  @@index([created_at])
+  @@map("supplier_ledger_entries")
+}
+
+model SupplierPayment {
+  id          String   @id @default(cuid())
+  supplier_id String
+  amount      Decimal  @default(0)
+  method      String
+  reference   String?
+  created_at  DateTime @default(now())
+  supplier    Supplier @relation(fields: [supplier_id], references: [id], onDelete: Cascade)
+  
+  @@index([supplier_id])
+  @@map("supplier_payments")
+}
+
+model PurchaseInvoice {
+  id             String            @id @default(cuid())
+  supplier_id    String
+  invoice_number String
+  status         String            @default("DRAFT") // DRAFT, APPROVED, RECEIVED
+  subtotal       Decimal           @default(0)
+  tax            Decimal           @default(0)
+  total          Decimal           @default(0)
+  supplier       Supplier          @relation(fields: [supplier_id], references: [id])
+  items          PurchaseItem[]
+  payments       PurchasePayment[]
+  created_at     DateTime          @default(now())
+  updated_at     DateTime          @updatedAt
+  received_at    DateTime?
+  
+  @@index([supplier_id])
+  @@index([status])
+  @@index([created_at])
+  @@map("purchase_invoices")
+}
+
+model PurchaseItem {
+  id              String          @id @default(cuid())
+  purchase_id     String
+  product_id      String
+  variant_id      String?
+  quantity        Int
+  cost            Decimal
+  landed_cost     Decimal         @default(0)
+  metadata        String?
+  purchaseInvoice PurchaseInvoice @relation(fields: [purchase_id], references: [id], onDelete: Cascade)
+  
+  @@index([purchase_id])
+  @@map("purchase_items")
+}
+
+model PurchasePayment {
+  id          String          @id @default(cuid())
+  purchase_id String
+  amount      Decimal         @default(0)
+  method      String
+  reference   String?
+  created_at  DateTime        @default(now())
+  purchase    PurchaseInvoice @relation(fields: [purchase_id], references: [id], onDelete: Cascade)
+  
+  @@index([purchase_id])
+  @@map("purchase_payments")
+}
+
+// ==============================================
+// SHIFTS
+// ==============================================
+
+model ShiftSession {
+  id              String              @id @default(cuid())
+  shift_number    Int                 @unique
+  status          String              @default("OPEN") // OPEN, CLOSED
+  opening_balance Decimal             @default(0)
+  expected_cash   Decimal             @default(0)
+  actual_cash     Decimal?
+  opened_by_id    String
+  closed_by_id    String?
+  opened_at       DateTime            @default(now())
+  closed_at       DateTime?
+  notes           String?
+  cashMovements   ShiftCashMovement[]
+  zReports        ShiftReport[]
+  expenses        ExpenseEntry[]
+  invoices        Invoice[]
+  payments        Payment[]
+  heldOrders      HeldOrder[]
+  refunds         RefundInvoice[]
+  opened_by       User                @relation("ShiftCreator", fields: [opened_by_id], references: [id])
+  closed_by       User?               @relation("ShiftOperator", fields: [closed_by_id], references: [id])
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+  
+  @@index([status])
+  @@index([opened_at])
+  @@map("shift_sessions")
+}
+
+model ShiftCashMovement {
+  id         String       @id @default(cuid())
+  shift_id   String
+  type       String       @default("OPENING") // OPENING, IN, OUT, CLOSING
+  amount     Decimal      @default(0)
+  reason     String?
+  created_by String
+  created_at DateTime     @default(now())
+  shift      ShiftSession @relation(fields: [shift_id], references: [id], onDelete: Cascade)
+  
+  @@index([shift_id])
+  @@map("shift_cash_movements")
+}
+
+model ShiftReport {
+  id           String       @id @default(cuid())
+  shift_id     String
+  summary_json String // JSON report data
+  generated_at DateTime     @default(now())
+  shift        ShiftSession @relation(fields: [shift_id], references: [id], onDelete: Cascade)
+  
+  @@index([shift_id])
+  @@map("shift_reports")
+}
+
+// ==============================================
+// EXPENSES
+// ==============================================
+
+model ExpenseCategory {
+  id          String         @id @default(cuid())
+  name        String
+  type        String         @default("OPERATING") // OPERATING, CAPITAL
+  description String?
+  expenses    ExpenseEntry[]
+  created_at  DateTime       @default(now())
+  updated_at  DateTime       @updatedAt
+  deleted_at  DateTime?
+  
+  @@map("expense_categories")
+}
+
+model ExpenseEntry {
+  id          String          @id @default(cuid())
+  category_id String
+  shift_id    String?
+  amount      Decimal         @default(0)
+  description String?
+  paid_at     DateTime        @default(now())
+  recorded_by String?
+  category    ExpenseCategory @relation(fields: [category_id], references: [id])
+  shift       ShiftSession?   @relation(fields: [shift_id], references: [id])
+  
+  @@index([category_id])
+  @@index([shift_id])
+  @@index([paid_at])
+  @@map("expense_entries")
+}
+
+// ==============================================
+// USERS & PERMISSIONS
+// ==============================================
+
+model User {
+  id             String         @id @default(cuid())
+  username       String         @unique
+  email          String?        @unique
+  password_hash  String
+  pin_code       String?        @unique
+  status         String         @default("ACTIVE") // ACTIVE, INACTIVE, SUSPENDED
+  role_id        String?
+  role           Role?          @relation("PrimaryRole", fields: [role_id], references: [id])
+  roles          UserRole[]
+  auditLogs      AuditLog[]
+  shiftSessions  ShiftSession[] @relation("ShiftOperator")
+  createdShifts  ShiftSession[] @relation("ShiftCreator")
+  last_login_at  DateTime?
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
+  deleted_at     DateTime?
+  
+  @@index([username])
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(cuid())
+  name            String           @unique
+  description     String?
+  users           User[]           @relation("PrimaryRole")
+  userAssignments UserRole[]
+  rolePermissions RolePermission[]
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
+  deleted_at      DateTime?
+  
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(cuid())
+  key             String           @unique
+  description     String?
+  rolePermissions RolePermission[]
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @updatedAt
+  
+  @@map("permissions")
+}
+
+model RolePermission {
+  id            String     @id @default(cuid())
+  role_id       String
+  permission_id String
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+  
+  @@unique([role_id, permission_id])
+  @@index([role_id])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id         String   @id @default(cuid())
+  user_id    String
+  role_id    String
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+  
+  @@unique([user_id, role_id])
+  @@index([user_id])
+  @@map("user_roles")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  user_id    String?
+  user       User?    @relation(fields: [user_id], references: [id])
+  module     String
+  action     String
+  entity_id  String?
+  metadata   String? // JSON
+  created_at DateTime @default(now())
+  
+  @@index([user_id])
+  @@index([module])
+  @@index([created_at])
+  @@map("audit_logs")
+}
+
+// ==============================================
+// NOTIFICATIONS
+// ==============================================
+
+model Notification {
+  id         String    @id @default(cuid())
+  type       String    @default("SYSTEM") // SYSTEM, LOW_STOCK, PAYMENT_DUE, etc.
+  severity   String    @default("INFO") // INFO, WARNING, ERROR
+  title      String
+  message    String
+  metadata   String? // JSON
+  is_read    Boolean   @default(false)
+  read_at    DateTime?
+  created_at DateTime  @default(now())
+  
+  @@index([is_read])
+  @@index([created_at])
+  @@map("notifications")
+}
+
+model NotificationRule {
+  id         String   @id @default(cuid())
+  type       String   @default("SYSTEM")
+  threshold  String?
+  channel    String   @default("in-app") // in-app, email, sms
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  
+  @@map("notification_rules")
+}
+
+// ==============================================
+// SYSTEM SETTINGS
+// ==============================================
+
+model DocumentSequence {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  prefix     String?
+  current    Int      @default(0)
+  padding    Int      @default(4)
+  updated_at DateTime @updatedAt
+  
+  @@map("document_sequences")
+}
+
+model SecuritySettings {
+  id                          String   @id @default(cuid())
+  login_protection            Boolean  @default(false)
+  session_timeout             Int      @default(30) // minutes
+  force_logout_enabled        Boolean  @default(false)
+  two_factor_enabled          Boolean  @default(false)
+  pos_pin_enabled             Boolean  @default(false)
+  pos_auto_lock               Int      @default(5) // minutes
+  pos_force_pin_reopen        Boolean  @default(false)
+  database_encryption         Boolean  @default(true)
+  critical_files_protection   Boolean  @default(true)
+  created_at                  DateTime @default(now())
+  updated_at                  DateTime @updatedAt
+  
+  @@map("security_settings")
+}
+
+model FileAsset {
+  id         String   @id @default(cuid())
+  filename   String
+  path       String
+  mime_type  String
+  size       Int
+  category   String   @default("general") // general, product, logo
+  metadata   String? // JSON
+  created_at DateTime @default(now())
+  
+  @@index([category])
+  @@map("file_assets")
+}
+

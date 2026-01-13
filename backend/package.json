@@ -1,0 +1,142 @@
+{
+  "name": "cashier-pro-backend",
+  "version": "1.0.0",
+  "description": "Cashier Pro Backend - Electron Main Process",
+  "main": "dist/src/main/index.js",
+  "scripts": {
+    "dev": "electron .",
+    "build": "tsc --project tsconfig.prod.json",
+    "start": "electron .",
+    "clean:release": "powershell -ExecutionPolicy Bypass -File ./clean-release.ps1",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run clean:release && npm run build && cross-env WIN_CSC_IDENTITY_AUTO_SELECT=false CSC_IDENTITY_AUTO_DISCOVERY=false SKIP_NOTARIZATION=true CSC_LINK=false electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push",
+    "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:studio": "prisma studio",
+    "lint": "eslint \"src/**/*.ts\"",
+    "lint:fix": "eslint \"src/**/*.ts\" --fix",
+    "format": "prettier --write \"src/**/*.ts\""
+  },
+  "build": {
+    "appId": "com.cashierpro.app",
+    "productName": "Cashier Pro",
+    "copyright": "Copyright © 2025 Cashier Pro",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "node_modules/**/*",
+      "package.json",
+      "prisma/schema.prisma"
+    ],
+    "extraMetadata": {
+      "main": "dist/src/main/index.js"
+    },
+    "extraResources": [
+      {
+        "from": "prisma",
+        "to": "prisma",
+        "filter": [
+          "schema.prisma"
+        ]
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/@prisma/**/*",
+      "node_modules/.prisma/**/*"
+    ],
+    "beforePack": "./build/disable-code-sign.js",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "sign": false,
+      "signingHashAlgorithms": [],
+      "signDlls": false,
+      "verifyUpdateCodeSignature": false,
+      "certificateFile": null,
+      "certificatePassword": null
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": true,
+      "shortcutName": "Cashier Pro",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.business",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "publish": null
+  },
+  "dependencies": {
+    "@prisma/client": "^5.8.0",
+    "axios": "^1.6.5",
+    "bcryptjs": "^2.4.3",
+    "electron-log": "^5.0.1",
+    "jsonwebtoken": "^9.0.2",
+    "node-machine-id": "^1.1.12",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.5",
+    "@types/node": "^20.19.25",
+    "@typescript-eslint/eslint-plugin": "^6.18.0",
+    "@typescript-eslint/parser": "^6.18.0",
+    "concurrently": "^8.2.2",
+    "cross-env": "^7.0.3",
+    "electron": "^28.1.0",
+    "electron-builder": "^24.9.1",
+    "eslint": "^8.56.0",
+    "module-alias": "^2.2.3",
+    "prettier": "^3.1.1",
+    "prisma": "^5.8.0",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "tsx": "^4.7.0",
+    "typescript": "^5.3.3",
+    "wait-on": "^9.0.3"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "_moduleAliases": {
+    "@": "dist/src",
+    "@core": "dist/src/core",
+    "@application": "dist/src/application",
+    "@infrastructure": "dist/src/infrastructure",
+    "@config": "dist/src/config",
+    "@utils": "dist/src/utils"
+  }
+}

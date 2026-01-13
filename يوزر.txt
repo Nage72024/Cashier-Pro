@@ -1,0 +1,11 @@
+🔑 Default credentials:
+
+   👨‍💼 Admin User:
+      Username: admin
+      Password: Admin@123
+      PIN: 1234
+
+   💰 Cashier User:
+      Username: cashier
+      Password: Cashier@123
+      PIN: 5678
